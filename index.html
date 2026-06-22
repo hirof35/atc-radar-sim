@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ATC Radar Simulator - Full Version</title>
+    <style>
+        body { 
+            background-color: #111; 
+            color: #fff; 
+            font-family: 'Courier New', Courier, monospace; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            margin: 0; 
+            gap: 20px;
+        }
+        canvas { 
+            border: 2px solid #222; 
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.15); 
+            background: #031203;
+            cursor: crosshair;
+        }
+        .console-panel { 
+            width: 320px; 
+            background: #1c1c1c; 
+            padding: 20px; 
+            border-radius: 6px; 
+            border: 1px solid #333;
+            box-sizing: border-box;
+        }
+        h3 { 
+            margin-top: 0; 
+            color: #00ff00; 
+            border-bottom: 1px solid #333; 
+            padding-bottom: 8px;
+            font-size: 16px;
+            letter-spacing: 1px;
+        }
+        .status-box { 
+            margin-bottom: 20px; 
+            padding: 12px; 
+            background: #111; 
+            border-left: 4px solid #444; 
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .status-box.selected { 
+            border-left-color: #00ff00; 
+        }
+        .status-box.conflict { 
+            border-left-color: #ff0000; 
+            background: #2a0808;
+            color: #ff8888;
+            animation: pulse 1s infinite alternate;
+        }
+        @keyframes pulse {
+            from { opacity: 1; } to { opacity: 0.7; }
+        }
+        input[type="text"] { 
+            width: 100%; 
+            padding: 12px; 
+            background: #000; 
+            border: 1px solid #00ff00; 
+            color: #00ff00; 
+            font-family: monospace; 
+            font-size: 16px; 
+            box-sizing: border-box;
+            outline: none;
+            border-radius: 4px;
+        }
+        input[type="text"]:disabled {
+            border-color: #444;
+            color: #444;
+            background: #151515;
+        }
+        .guide { 
+            margin-top: 20px; 
+            color: #888; 
+            font-size: 11px; 
+            line-height: 1.6;
+        }
+        .guide code {
+            color: #00ff00;
+            background: #222;
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="radarCanvas" width="700" height="700"></canvas>
+
+    <div class="console-panel">
+        <h3>ATC RADAR CONSOLE</h3>
+        
+        <div id="aircraftStatus" class="status-box">
+            TARGET: NO SELECTION
+        </div>
+
+        <input type="text" id="cmdInput" placeholder="ENTER COMMAND..." disabled />
+        
+        <div class="guide">
+            <p><strong>[OPERATIONAL GUIDE]</strong></p>
+            <p>1. レーダー上の航空機（緑の点やタグ）を直接クリックして選択します。</p>
+            <p>2. 下記の形式でコマンドを入力し、Enterで無線指示を発行します。</p>
+            <p><strong>[COMMAND SYNTAX]</strong></p>
+            <ul>
+                <li><code>H240</code> : Headingを指定（240度へ旋回指示）</li>
+                <li><code>A120</code> : Altitudeを指定（FL120 / 12,000ftへ上昇降下）</li>
+            </ul>
+        </div>
+    </div>
+
+    <script type="module">
+        import { RadarSimulator } from './radar.js';
+
+        const sim = new RadarSimulator('radarCanvas');
+        sim.start();
+
+        const statusBox = document.getElementById('aircraftStatus');
+        const cmdInput = document.getElementById('cmdInput');
+
+        // シミュレーター側で機体選択が切り替わった時のUI連動ロジック
+        sim.onSelectionChanged = (ac) => {
+            if (ac) {
+                // クラスのリセットと設定
+                statusBox.className = 'status-box selected';
+                if (ac.isConflict) {
+                    statusBox.classList.add('conflict');
+                }
+
+                // 情報のテキスト構築
+                statusBox.innerHTML = `
+                    <strong>TARGET: ${ac.callsign}</strong><br>
+                    HDG: ${ac.targetHeading}° (CMD)<br>
+                    ALT: FL${ac.targetAltitude} (CMD)
+                `;
+                cmdInput.disabled = false;
+                cmdInput.focus();
+            } else {
+                statusBox.className = 'status-box';
+                statusBox.innerHTML = 'TARGET: NO SELECTION';
+                cmdInput.disabled = true;
+                cmdInput.value = '';
+            }
+        };
+
+        // コマンド入力のパース処理 (Enterキー検知)
+        cmdInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const rawValue = cmdInput.value.toUpperCase().trim();
+                
+                // 正規表現で「HまたはA + 数字」をキャプチャ
+                const match = rawValue.match(/^(H|A)(\d+)$/);
+                
+                if (match) {
+                    const type = match[1]; // 'H' か 'A'
+                    const val = parseInt(match[2], 10);
+
+                    // シミュレーターへの指示発行
+                    sim.issueCommand(type, val);
+                    cmdInput.value = '';
+                } else {
+                    alert("INVALID COMMAND FORMAT\nUse syntax like: H240 or A100");
+                }
+            }
+        });
+    </script>
+</body>
+</html>
